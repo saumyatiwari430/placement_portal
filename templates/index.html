@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlacementPulse — College Placement &amp; Analytics Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar card-surface">
+      <div class="brand-block">
+        <div class="badge-live"><span class="dot"></span> PLACEMENT INTELLIGENCE</div>
+        <h1>Placement<span class="accent-text">Pulse</span></h1>
+        <p class="subtitle">Finite-state ATS tracker, explainable skill-match, and TPO analytics</p>
+      </div>
+
+      <div class="header-right">
+        <div class="profile-chip" id="profileChip" aria-label="Active profile">
+          <strong id="profileName">Saumya Tiwari</strong>
+          <span id="profileRole">Student • 23CSE104</span>
+        </div>
+        <div class="header-actions">
+          <div class="mode-switch">
+            <button id="viewStudentBtn" class="tab-btn active" type="button">Student View</button>
+            <button id="viewTpoBtn" class="tab-btn" type="button">TPO Dashboard</button>
+          </div>
+          <button id="tpoAuthBtn" class="btn-outline" type="button">TPO Lock</button>
+          <button id="openDriveModalBtn" class="btn-primary hidden" type="button">+ Add Drive</button>
+          <a id="exportCsvBtn" class="btn-ghost" href="/api/export.csv">Export CSV</a>
+        </div>
+      </div>
+    </header>
+
+    <section class="kpi-strip">
+      <div class="kpi-pill card-surface"><span>Applications</span><strong id="kpiApps">0</strong></div>
+      <div class="kpi-pill card-surface"><span>Selected</span><strong id="kpiSelected">0</strong></div>
+      <div class="kpi-pill card-surface" title="Selected applications / Total filtered applications"><span>Placement Rate</span><strong id="kpiRate">0%</strong></div>
+      <div class="kpi-pill card-surface" title="Mean CTC across Selected offers only"><span>Avg Package</span><strong id="kpiAvgPkg">0 LPA</strong></div>
+    </section>
+
+    <section class="controls card-surface">
+      <div class="filter-group">
+        <label for="yearDropdown">Batch Year</label>
+        <div id="yearDropdown" class="c-select"></div>
+      </div>
+      <div class="filter-group">
+        <label for="branchDropdown">Branch</label>
+        <div id="branchDropdown" class="c-select"></div>
+      </div>
+      <div class="filter-group">
+        <label for="rollFilter">Roll Number</label>
+        <input id="rollFilter" type="text" placeholder="e.g., 23CSE001" autocomplete="off" />
+      </div>
+      <button id="sortPkgBtn" class="btn-outline" type="button">Highest Package First</button>
+      <button id="openApplyBtn" class="btn-primary" type="button">+ Log Application</button>
+      <button id="resetFiltersBtn" class="btn-ghost" type="button">Reset</button>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- STUDENT VIEW -->
+    <section id="studentSection" class="content-stack">
+      <div class="card-surface panel">
+        <div class="panel-head">
+          <div>
+            <h2>Active Placement Drives</h2>
+            <p class="panel-sub">Hover eligibility badges for branch &amp; minimum CGPA rules</p>
+          </div>
+          <span id="studentBranchHint" class="hint-badge">Checking eligibility for: CS/IT</span>
+        </div>
+        <div id="drivesGrid" class="drives-grid"></div>
+      </div>
+
+      <div class="card-surface panel">
+        <div class="panel-head">
+          <div>
+            <h2>Applications &amp; Skill Match</h2>
+            <p class="panel-sub">Strict state machine: Applied → Interview → Selected. Terminal states lock until TPO unlocks.</p>
+          </div>
+          <span id="appsCountBadge" class="hint-badge">0 records</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Company &amp; Role</th>
+                <th>CTC</th>
+                <th>Match</th>
+                <th>Stage &amp; Actions</th>
+                <th>Admin</th>
+              </tr>
+            </thead>
+            <tbody id="appsTableBody"></tbody>
+          </table>
+        </div>
+        <div id="paginationBar" class="pagination-bar">
+          <span id="pageInfo" class="meta">Showing 0 of 0</span>
+          <div class="page-actions">
+            <button id="prevPageBtn" class="btn-page" type="button">← Previous</button>
+            <span id="pageIndicator" class="page-pill">Page 1 / 1</span>
+            <button id="nextPageBtn" class="btn-page" type="button">Next →</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-surface panel">
+        <div class="panel-head">
+          <div>
+            <h2>Upcoming Interviews</h2>
+            <p class="panel-sub">Deduplicated schedule grouped by drive and slot</p>
+          </div>
+        </div>
+        <ul id="interviewsList" class="schedule-list"></ul>
+      </div>
+    </section>
+
+    <!-- TPO ANALYTICS VIEW -->
+    <section id="tpoSection" class="tpo-section hidden">
+      <div class="card-surface tpo-banner">
+        <div>
+          <h2>TPO Executive Analytics</h2>
+          <p class="panel-sub">Zoom-safe readouts + live Chart.js breakdown</p>
+        </div>
+        <div class="tpo-legend">
+          <span class="legend-pill">Selected: #34D399</span>
+          <span class="legend-pill">Package: #FB923C</span>
+          <span class="legend-pill">Rejected: #FB7185</span>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="card-surface panel chart-card">
+          <h2>Branch-wise Placement %</h2>
+          <p class="panel-sub">Selected ÷ total branch applications</p>
+          <div id="placementMeta" class="chart-readout"></div>
+          <div class="chart-box"><canvas id="placementChart"></canvas></div>
+        </div>
+
+        <div class="card-surface panel chart-card">
+          <h2>Average Package (₹ LPA)</h2>
+          <p class="panel-sub">Mean CTC across selected offers per branch</p>
+          <div id="packageMeta" class="chart-readout"></div>
+          <div class="chart-box"><canvas id="packageChart"></canvas></div>
+        </div>
+
+        <div class="card-surface panel chart-card">
+          <h2>Top Recruiting Skills</h2>
+          <p class="panel-sub">Most requested skills across placement drives</p>
+          <div id="skillsMeta" class="chart-readout"></div>
+          <div class="chart-box"><canvas id="skillsChart"></canvas></div>
+        </div>
+
+        <div class="card-surface panel chart-card">
+          <h2>Hiring Funnel</h2>
+          <p class="panel-sub">Distribution across Applied, Interview, Selected, Rejected, and Withdrawn</p>
+          <div id="funnelMeta" class="chart-readout"></div>
+          <div class="chart-box"><canvas id="funnelChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Apply Confirmation Popup -->
+  <div id="confirmApplyModal" class="modal hidden">
+    <div class="modal-card card-surface">
+      <h3>Confirm Application</h3>
+      <p id="confirmApplyText" class="panel-sub"></p>
+      <div class="modal-actions">
+        <button id="cancelConfirmApply" class="btn-ghost" type="button">Cancel</button>
+        <button id="proceedConfirmApply" class="btn-primary" type="button">Yes, Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Apply Form Modal -->
+  <div id="applyModal" class="modal hidden">
+    <div class="modal-card card-surface">
+      <h3>Log Job Application</h3>
+      <div id="applyError" class="form-error hidden"></div>
+      <form id="applyForm" class="form-grid" novalidate>
+        <div id="applyDriveDropdown" class="c-select modal-select span-2"></div>
+        <input id="applyDriveId" type="hidden" name="drive_id" value="" />
+
+        <input name="student_name" value="" placeholder="Student Name" required />
+        <input name="roll_no" value="" placeholder="Roll Number (e.g., 23CSE001)" required />
+
+        <div id="applyBranchDropdown" class="c-select modal-select"></div>
+        <input id="applyBranch" type="hidden" name="branch" value="CS/IT" />
+
+        <input name="batch_year" type="number" value="" placeholder="Batch Year (e.g., 2026)" required />
+        <input name="student_skills" class="span-2" value="" placeholder="Your skills (e.g., Python, SQL, React, Git)" required />
+        <div class="modal-actions span-2">
+          <button id="cancelApplyBtn" class="btn-ghost" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Submit Application</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TPO PIN Modal -->
+  <div id="pinModal" class="modal hidden">
+    <div class="modal-card card-surface">
+      <h3>TPO Lock</h3>
+      <p class="panel-sub">Enter authorized TPO PIN to manage placement drives and terminal states.</p>
+      <div id="pinError" class="form-error hidden"></div>
+      <input id="pinInput" type="password" placeholder="Enter PIN" />
+      <div class="modal-actions">
+        <button id="cancelPinBtn" class="btn-ghost" type="button">Cancel</button>
+        <button id="submitPinBtn" class="btn-primary" type="button">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Drive Modal -->
+  <div id="driveModal" class="modal hidden">
+    <div class="modal-card card-surface">
+      <h3>Add Placement Drive</h3>
+      <div id="driveError" class="form-error hidden"></div>
+      <form id="driveForm" class="form-grid" novalidate>
+        <input name="company_name" placeholder="Company Name" />
+        <input name="role_title" placeholder="Role Title" />
+        <input name="package_lpa" type="number" step="0.1" placeholder="Package (LPA)" />
+        <input name="batch_year" type="number" placeholder="Batch Year" />
+        <input name="days_left" type="number" min="1" placeholder="Days Left" />
+        <input name="min_cgpa" type="number" step="0.1" placeholder="Min CGPA (e.g., 7.0)" />
+        <input name="drive_type" placeholder="Drive Type (e.g., On-Campus)" />
+        <input name="eligible_branches" placeholder="Eligible Branches (e.g., CS/IT,ECE)" />
+        <input name="interview_date" placeholder="Interview Date (e.g., Jan 08, 10:00 AM)" />
+        <input name="required_skills" placeholder="Required Skills (e.g., Python,SQL,React)" />
+        <div class="modal-actions span-2">
+          <button id="cancelDriveBtn" class="btn-ghost" type="button">Cancel</button>
+          <button class="btn-primary" type="submit">Save Drive</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
