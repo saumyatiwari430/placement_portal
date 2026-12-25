@@ -6,7 +6,7 @@ from datetime import datetime
 from flask import Flask, Response, jsonify, render_template, request
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "placement.db")
+DB_PATH = os.environ.get("DB_PATH") or ("/tmp/placement.db" if os.environ.get("RENDER") else os.path.join(BASE_DIR, "placement.db"))
 TPO_PIN = os.environ.get("TPO_PIN", "1234")
 
 ALLOWED_TRANSITIONS = {
@@ -529,6 +529,10 @@ def api_export_csv():
     )
 
 
-if __name__ == "__main__":
+try:
     init_db()
+except Exception as exc:
+    print(f"DB init warning: {exc}")
+
+if __name__ == "__main__":
     app.run(debug=True, port=5000)
